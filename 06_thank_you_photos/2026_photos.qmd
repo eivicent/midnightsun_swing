@@ -1,0 +1,210 @@
+---
+title: "MSS 2026 - Photos & Feedback Email"
+format: html
+execute:
+  warning: false
+  message: false
+---
+
+```{r}
+#| label: setup
+#| include: false
+
+rm(list = ls())
+
+source(here::here("R", "config.R"))
+source(here::here("R", "helpers.R"))
+source(here::here("R", "firestore_api.R"))
+fn_setup()
+```
+
+## Load Attendees
+
+Same audience as the thank-you / feedback email:
+
+- **Lindy / Solo** — `final_tally`, `CONFIRMED` or `PARTIAL` with a Lindy or Solo spot.
+- **Late Night Party Pass** — `late_party_final_tally`, `CONFIRMED`.
+
+(The Blues workshop is intentionally excluded.)
+
+Recipients are de-duplicated by email. Firebase tracks sends via
+`photos_email_sent` (separate from the earlier `feedback_email_sent` flag).
+
+```{r}
+#| label: load-attendees
+
+read_tally <- function(ss, sheet) {
+  tryCatch(
+    read_sheet(ss, sheet = sheet),
+    error = function(e) {
+      warning("Could not read '", sheet, "': ", conditionMessage(e))
+      NULL
+    }
+  )
+}
+
+norm_email <- function(x) str_to_lower(str_trim(x))
+
+# --- Lindy / Solo -----------------------------------------------------------
+lindy_tally <- read_tally(GOOGLE_SHEETS$registrations_2026, "final_tally")
+lindy_att <- if (is.null(lindy_tally) || nrow(lindy_tally) == 0) {
+  tibble(email = character(), track = character())
+} else {
+  lindy_tally |>
+    filter(
+      status %in% c("CONFIRMED", "PARTIAL"),
+      coalesce(lindy_in, FALSE) | coalesce(solo_in, FALSE)
+    ) |>
+    transmute(email = norm_email(email), track = "Lindy/Solo")
+}
+
+# --- Late Night Party Pass --------------------------------------------------
+late_tally <- read_tally(GOOGLE_SHEETS$registrations_2026, "late_party_final_tally")
+late_att <- if (is.null(late_tally) || nrow(late_tally) == 0) {
+  tibble(email = character(), track = character())
+} else {
+  late_tally |>
+    filter(status == "CONFIRMED", coalesce(party_in, FALSE)) |>
+    transmute(email = norm_email(email), track = "Late Party")
+}
+
+attendees <- bind_rows(lindy_att, late_att) |>
+  filter(!is.na(email), email != "") |>
+  group_by(email) |>
+  summarise(
+    tracks = paste(sort(unique(track)), collapse = " + "),
+    .groups = "drop"
+  )
+
+cat("Attendees by track:\n")
+cat("  Lindy/Solo:", nrow(lindy_att), "\n")
+cat("  Late Party:", nrow(late_att), "\n")
+cat("Unique attendee emails:", nrow(attendees), "\n")
+```
+
+## Match Against Firebase (send tracking)
+
+```{r}
+#| label: match-firebase
+
+df_firebase <- fn_get_registrations() |>
+  filter(!is.na(email), email != "") |>
+  mutate(email = norm_email(email))
+
+if (!"photos_email_sent" %in% names(df_firebase)) {
+  df_firebase$photos_email_sent <- FALSE
+}
+if (!"photos_email_date" %in% names(df_firebase)) {
+  df_firebase$photos_email_date <- NA_character_
+}
+
+firebase_by_email <- df_firebase |>
+  mutate(photos_email_sent = coalesce(as.logical(photos_email_sent), FALSE)) |>
+  group_by(email) |>
+  summarise(
+    ids               = list(unique(id)),
+    photos_email_sent = any(photos_email_sent),
+    .groups = "drop"
+  )
+
+recipients <- attendees |>
+  left_join(firebase_by_email, by = "email") |>
+  mutate(
+    photos_email_sent = coalesce(photos_email_sent, FALSE),
+    has_firebase      = !map_lgl(ids, is.null)
+  )
+
+no_fb <- recipients |> filter(!has_firebase)
+if (nrow(no_fb) > 0) {
+  cat("\n⚠ Attendees with no Firebase match (send NOT tracked):\n")
+  print(no_fb |> select(email, tracks))
+}
+
+df_to_send <- recipients |>
+  filter(!photos_email_sent) |>
+  distinct(email, .keep_all = TRUE)
+
+cat("\n=== PHOTOS EMAIL STATUS ===\n")
+cat("Already sent:", sum(recipients$photos_email_sent), "\n")
+cat("To send (new):", nrow(df_to_send), "\n")
+```
+
+## Preview Email (Dry Run)
+
+```{r}
+#| label: preview-email
+
+preview_email <- fn_build_photos_email()
+
+cat("Recipients queued to send:", nrow(df_to_send), "\n")
+cat("Subject:", EMAIL_SUBJECTS$photos, "\n")
+if (grepl("REPLACE_WITH", PHOTOS_URL)) {
+  cat("\n⚠ PHOTOS_URL is still a placeholder — update R/config.R",
+      "with the real photos link before sending.\n\n")
+}
+print(preview_email)
+```
+
+## Send Photos & Feedback Emails (Bulk BCC)
+
+Bulk BCC in batches of 50. After each successful batch, every Firebase document
+for those addresses is marked `photos_email_sent = TRUE`.
+
+```{r}
+#| label: send-emails
+#| eval: false
+
+# ⚠️ SET eval: true TO ACTUALLY SEND
+# ⚠️ Make sure PHOTOS_URL in R/config.R points to the real album.
+
+if (grepl("REPLACE_WITH", PHOTOS_URL)) {
+  stop("PHOTOS_URL is still a placeholder. Update R/config.R first.")
+}
+
+# Optional: restrict to a test address while trying things out
+# df_to_send <- df_to_send |> filter(email == "you@example.com")
+
+if (nrow(df_to_send) == 0) {
+  cat("Nothing to send — everyone already received the photos email.\n")
+}
+
+BATCH_SIZE <- 50
+sent_stamp <- function() format(Sys.time(), "%Y-%m-%dT%H:%M:%SZ")
+
+email <- fn_build_photos_email()
+
+batches <- split(
+  seq_len(nrow(df_to_send)),
+  ceiling(seq_len(nrow(df_to_send)) / BATCH_SIZE)
+)
+
+for (b in seq_along(batches)) {
+  rows <- df_to_send[batches[[b]], ]
+  bcc  <- rows$email
+
+  sent <- fn_send_bulk_email(
+    email_object = email,
+    bcc          = bcc,
+    subject      = EMAIL_SUBJECTS$photos
+  )
+
+  if (!sent) {
+    stop(
+      "FAILED to send batch ", b, "/", length(batches),
+      " (", length(bcc), " recipients). ",
+      "Fix the issue and re-run — already-sent addresses are skipped automatically."
+    )
+  }
+
+  ids <- unlist(rows$ids)
+  ids <- ids[!is.na(ids)]
+  for (doc_id in ids) {
+    fn_update_registration(doc_id, list(
+      photos_email_sent = TRUE,
+      photos_email_date = sent_stamp()
+    ))
+  }
+
+  cat("Batch", b, "/", length(batches), "-", length(bcc), "recipients sent\n")
+}
+```

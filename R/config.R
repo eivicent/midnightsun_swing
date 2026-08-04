@@ -16,6 +16,13 @@ GOOGLE_SHEETS <- list(
 # Authentication
 AUTH_EMAIL <- "vicent.boned.11@gmail.com"
 
+# Post-festival feedback form (Google Form participants fill in).
+FEEDBACK_FORM_URL <- "https://forms.gle/7Yt7kX7qxaraPcQz5"
+
+# Festival photos album (Google Drive / shared gallery).
+# ⚠️ UPDATE this with the real 2026 photos link before sending.
+PHOTOS_URL <- "https://REPLACE_WITH_2026_PHOTOS_LINK"
+
 # File paths
 ASSETS <- list(
   logo = "assets/midnightsunswing.jpeg",
@@ -87,7 +94,7 @@ EMAIL_SUBJECTS <- list(
   schedule = "MSS 2026 - Schedule Information",
   feedback = "MSS 2026 - Feedback Request",
   thank_you = "Thank you for registering - Midnight Sun Swing Festival 2026",
-  photos = "Photos from Midnight Sun Swing Festival 2026",
+  photos = "Photos & feedback — Midnight Sun Swing Festival 2026",
   save_the_date = "Save the Date - Midnight Sun Swing Festival 2027"
 )
 
@@ -135,5 +142,19 @@ EMAIL_MESSAGES <- list(
   code_of_conduct = "**Code of conduct and safe space**\n\n-   We want to make this weekend safe and enjoyable for everyone and we expect that you will follow the [code of conduct](https://www.midnightsunswing.fi/code-of-conduct/) of our Helsinki scene and act respectfully to everyone\n\n-   If you need advice or come across any unwanted behaviour you can contact any of the organisers personally or via [email](midnightsunswing@gmail.com) or call our safe space person April Karkulahti (+358505231534)\n\n-   There will be a photographer in the event, [Marina](https://www.instagram.com/nina__capri/) and the photos taken may be published on our social media and used to promote our future events. If you do not wish to appear in any of the photos please let us or her know during the weekend",
   
   # Closing message
-  closing = "We wish everyone a joyful and unforgettable festival weekend!\n\nIf you have any further questions don't hesitate to reach us by email, Facebook or Instagram.\n\nCheers from the Midnight Sun Swing Team"
+  closing = "We wish everyone a joyful and unforgettable festival weekend!\n\nIf you have any further questions don't hesitate to reach us by email, Facebook or Instagram.\n\nCheers from the Midnight Sun Swing Team",
+
+  # Follow-up thank-you + photos + feedback email (sent once the album is ready).
+  # Bulk BCC to Lindy/Solo and Late Night Party Pass holders. Links inserted from
+  # PHOTOS_URL, FEEDBACK_FORM_URL, and FESTIVAL_INFO$instagram by
+  # fn_build_photos_email().
+  photos_opening = "**The photos from Midnight Sun Swing 2026 are ready!**",
+
+  photos_body = "Hello dancers! We hope you're having a lovely summer.\n\nThe **photos from the weekend** are now available — dive in and relive the fun:\n\n[View the photos here]({photos_url})",
+
+  photos_feedback = "And if you haven't had a chance yet, **we'd still love your feedback** — a few minutes of your thoughts help us shape future editions in Helsinki!\n\n[Share your feedback here]({url})",
+
+  photos_next = "We'll also share **news about the next edition** as soon as we have it. Follow us on [Instagram]({instagram}) so you don't miss a thing.",
+
+  photos_closing = "Enjoy the rest of the summer ☀️\n\nCheers from the Midnight Sun Swing Team"
 )

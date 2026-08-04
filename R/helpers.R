@@ -225,3 +225,68 @@ fn_waitlist_options <- function() {
 fn_social_links <- function() {
   EMAIL_MESSAGES$social_links
 }
+
+#' Build a post-festival photos + feedback follow-up email
+#'
+#' Bulk-sent (BCC) once the photo album is ready. Soft feedback reminder for
+#' anyone who has not filled the form yet.
+#' @param photos_url Link to the festival photo album
+#' @param feedback_url Feedback form link
+#' @return Composed blastula email object
+fn_build_photos_email <- function(
+  photos_url    = PHOTOS_URL,
+  feedback_url  = FEEDBACK_FORM_URL,
+  opening   = EMAIL_MESSAGES$photos_opening,
+  body      = EMAIL_MESSAGES$photos_body,
+  feedback  = EMAIL_MESSAGES$photos_feedback,
+  next_news = EMAIL_MESSAGES$photos_next,
+  closing   = EMAIL_MESSAGES$photos_closing,
+  img_string = fn_get_logo()
+) {
+  sections <- c(
+    opening,
+    glue(body, photos_url = photos_url),
+    glue(feedback, url = feedback_url),
+    glue(next_news, instagram = FESTIVAL_INFO$instagram),
+    closing,
+    img_string
+  )
+  sections <- sections[!is.na(sections) & nzchar(trimws(sections))]
+
+  compose_email(
+    body = md(paste(sections, collapse = "\n\n")),
+    title = "Photos from Midnight Sun Swing",
+    footer = "Midnight Sun Swing"
+  )
+}
+
+#' Send one email as a bulk BCC to many recipients
+#'
+#' The visible \code{To} is the festival address; all real recipients go in
+#' \code{bcc} so they can't see each other.
+#' @param email_object Composed blastula email
+#' @param bcc Character vector of recipient addresses
+#' @param subject Email subject line
+#' @param to Visible To address (default: festival email)
+#' @param from Sender email (default: festival email)
+#' @return TRUE if successful, FALSE otherwise
+fn_send_bulk_email <- function(email_object, bcc, subject,
+                               to = FESTIVAL_INFO$email,
+                               from = FESTIVAL_INFO$email) {
+  tryCatch({
+    smtp_send(
+      email_object,
+      to = to,
+      bcc = bcc,
+      from = c("Midnight Sun Swing" = from),
+      subject = subject,
+      credentials = creds_file(file = "~/Documents/gmail_creds")
+    )
+    cat("Bulk email sent to", length(bcc), "recipients (BCC)\n")
+    Sys.sleep(runif(1, 4, 8))
+    TRUE
+  }, error = function(e) {
+    cat("Failed to send bulk email - Error:", e$message, "\n")
+    FALSE
+  })
+}
