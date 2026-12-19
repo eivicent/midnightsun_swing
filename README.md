@@ -1,6 +1,8 @@
 # Midnight Sun Swing Festival
 
-Registration management and email automation for the Midnight Sun Swing Festival in Helsinki.
+> **Deprecated:** This repository is archived and superseded by the unified multi-event admin panel in [`swinglabhelsinki`](https://github.com/eivicent/swinglabhelsinki) (`/admin/?event=<id>`). Relevant festival domain learnings for Midnight Sun Swing 2027+ have been migrated to `swinglabhelsinki/docs/mss-migration-learnings.md`. Do not use this repo for new events or live payment processing.
+
+Registration management and email automation for the Midnight Sun Swing Festival in Helsinki (2024–2026).
 
 ## Project Structure
 
